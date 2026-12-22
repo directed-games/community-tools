@@ -365,6 +365,15 @@ CURATED: dict[str, dict] = {
         "related": ["directed-desert", "hydraulic-erosion", "terrain3d-scatter", "directed-ocean", "directed-lighting", "pbr-surface-library"],
         "benchmarks": "73-stone field edge builds in 48.2 ms near (23,360 tris) / 19.1 ms mid (8,030 tris, 0.221 cm p95) / 10.3 ms far (3,066 tris) in 1 draw call; 12 formations across 3 LODs.",
     },
+    "weedsjs": {
+        "capabilities": ["foliage-vegetation", "wind-simulation", "procedural-terrain", "worlds-terrain", "lod-impostors", "photorealistic-environments"],
+        "search_terms": ["procedural grass Three.js", "Three.js WebGPU foliage vegetation", "interactive grass bending contact", "procedural crops vineyards wildflowers", "Three.js TSL grass shader", "procedural moss lichens climbers", "large field instanced grass LOD", "harvestable game garden crops", "underwater seagrass coral lagoon", "headless plant geometry generator"],
+        "technology": ["Three.js", "WebGPU", "TSL", "WebGL", "JavaScript", "Node.js"],
+        "threejs_integration": "ready",
+        "feature_compat": {"webgpu-tsl": "native", "webgl2-fallback": "native", "plant-contact": "native", "lod-streaming": "native", "headless-geometry": "native", "moss-climbers": "native"},
+        "related": ["geolojs", "folio-2025", "living-trees", "ez-tree", "directed-desert", "directed-lighting", "terrain3d-scatter"],
+        "benchmarks": "180 catalog species (+6 moss/lichen presets), 42 biomes, 32 habitats; 42–56 tris/tuft near tall grass with 2,048+ shared far instance pages and 1,024m+ moving-window fields.",
+    },
     "three-custom-shader-material": {
         "capabilities": ["shader-vfx", "lighting-post-processing", "textures-materials"],
         "search_terms": ["extend Three.js PBR material", "custom vertex fragment shader", "stylized water foliage shader"],
