@@ -60,51 +60,40 @@ jobs:
             --commit "${GITHUB_SHA}" \
             --summary-file "$GITHUB_STEP_SUMMARY"
 
-      - name: Push signed manifest to directedgames.com
+      - name: Sync manifest to directedgames.com over SSH
         env:
-          SYNC_SECRET: ${{ secrets.DIRECTED_TOOLS_SYNC_SECRET }}
-          SYNC_URL: ${{ vars.DIRECTED_SYNC_URL || 'https://directedgames.com/wp-json/directed/v1/tools/sync' }}
+          SSH_KEY: ${{ secrets.DIRECTED_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DIRECTED_SSH_HOST }}
+          SSH_PORT: ${{ secrets.DIRECTED_SSH_PORT }}
+          SSH_USER: ${{ secrets.DIRECTED_SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DIRECTED_SSH_KNOWN_HOSTS }}
         run: |
-          python3 - <<'PY'
-          import gzip, hashlib, hmac, json, os, sys, urllib.error, urllib.request
-          from pathlib import Path
+          set -euo pipefail
+          for var in SSH_KEY SSH_HOST SSH_PORT SSH_USER SSH_KNOWN_HOSTS; do
+            if [ -z "${!var:-}" ]; then
+              echo "ERROR: Required secret DIRECTED_${var} is not set." >&2
+              exit 1
+            fi
+          done
 
-          secret = os.environ.get("SYNC_SECRET", "").strip()
-          if not secret:
-              print("ERROR: DIRECTED_TOOLS_SYNC_SECRET repo secret is not set.", file=sys.stderr)
-              sys.exit(1)
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          chmod 700 "$ssh_dir"
 
-          url = os.environ["SYNC_URL"].strip()
-          raw_json = json.dumps(json.loads(Path("dist/manifest.json").read_text("utf-8")), separators=(",", ":")).encode("utf-8")
-          body = gzip.compress(raw_json, compresslevel=6)
-          sig = "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/id_ed25519"
+          chmod 600 "$ssh_dir/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/known_hosts"
 
-          req = urllib.request.Request(
-              url,
-              data=body,
-              method="POST",
-              headers={
-                  "Content-Type": "application/octet-stream",
-                  "Content-Encoding": "gzip",
-                  "X-Directed-Content-Encoding": "gzip",
-                  "Accept": "application/json",
-                  "User-Agent": "DirectedGames-CommunityTools-Sync/1.0",
-                  "X-Directed-Signature-256": sig,
-              },
-          )
-          try:
-              with urllib.request.urlopen(req, timeout=60) as resp:
-                  raw_resp = resp.read().decode("utf-8", errors="replace")
-                  try:
-                      payload = json.loads(raw_resp)
-                  except json.JSONDecodeError:
-                      print(f"ERROR: HTTP {resp.status} non-JSON response ({len(raw_resp)} bytes): {raw_resp[:500]}", file=sys.stderr)
-                      sys.exit(1)
-                  print(f"HTTP {resp.status}: synced {payload.get('total')} tool(s) "
-                        f"(added={payload.get('added')}, updated={payload.get('updated')}, "
-                        f"restored={payload.get('restored')}, pulled={payload.get('pulled')})")
-          except urllib.error.HTTPError as e:
-              err_body = e.read().decode("utf-8", errors="replace")
-              print(f"ERROR: Sync failed with HTTP {e.code}: {err_body[:500]}", file=sys.stderr)
-              sys.exit(1)
-          PY
+          # Dedicated deploy key is restricted server-side via forced-command to
+          # ~/bin/sync-community-tools.sh (reads gzipped manifest.json from stdin
+          # and runs `wp directed sync-tools` + cache purge).
+          gzip -6 -c dist/manifest.json | ssh \
+            -i "$ssh_dir/id_ed25519" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ConnectTimeout=20 \
+            -p "$SSH_PORT" \
+            "${SSH_USER}@${SSH_HOST}"
